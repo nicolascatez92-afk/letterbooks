@@ -1,0 +1,266 @@
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+// ─── Users ───────────────────────────────────────────────────────────────────
+
+model User {
+  id          String   @id @default(cuid())
+  email       String   @unique
+  username    String   @unique
+  displayName String?
+  avatarUrl   String?
+  bio         String?
+  location    String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  // Auth
+  passwordHash String?
+  accounts     Account[]
+  sessions     Session[]
+
+  // Content
+  diaryEntries  DiaryEntry[]
+  readingStatus ReadingStatus[]
+  lists         List[]
+  comments      Comment[]
+  likes         Like[]
+  activities    Activity[]
+
+  // Social
+  followers Follow[] @relation("Following")
+  following Follow[] @relation("Follower")
+
+  // Favorite books (pinned on profile, up to 4)
+  favoriteBooks FavoriteBook[]
+}
+
+// ─── Auth (NextAuth compatible) ──────────────────────────────────────────────
+
+model Account {
+  id                String  @id @default(cuid())
+  userId            String
+  type              String
+  provider          String
+  providerAccountId String
+  refresh_token     String?
+  access_token      String?
+  expires_at        Int?
+  token_type        String?
+  scope             String?
+  id_token          String?
+  session_state     String?
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([provider, providerAccountId])
+}
+
+model Session {
+  id           String   @id @default(cuid())
+  sessionToken String   @unique
+  userId       String
+  expires      DateTime
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model VerificationToken {
+  identifier String
+  token      String   @unique
+  expires    DateTime
+
+  @@unique([identifier, token])
+}
+
+// ─── Books ───────────────────────────────────────────────────────────────────
+
+model Book {
+  id            String   @id @default(cuid())
+  googleBooksId String   @unique
+  title         String
+  authors       String[]
+  coverUrl      String?
+  description   String?
+  genres        String[]
+  pageCount     Int?
+  publishDate   String?
+  publisher     String?
+  isbn10        String?
+  isbn13        String?
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  diaryEntries  DiaryEntry[]
+  readingStatus ReadingStatus[]
+  listItems     ListItem[]
+  favoriteBooks FavoriteBook[]
+}
+
+// ─── Diary Entries ───────────────────────────────────────────────────────────
+
+model DiaryEntry {
+  id          String    @id @default(cuid())
+  userId      String
+  bookId      String
+  rating      Float?
+  reviewText  String?
+  hasSpoilers Boolean   @default(false)
+  dateStarted DateTime?
+  dateFinished DateTime?
+  isReread    Boolean   @default(false)
+  tags        String[]
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  user     User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  book     Book      @relation(fields: [bookId], references: [id], onDelete: Cascade)
+  comments Comment[]
+  likes    Like[]
+
+  @@index([userId])
+  @@index([bookId])
+  @@index([createdAt])
+}
+
+// ─── Reading Status ──────────────────────────────────────────────────────────
+
+enum ReadingStatusType {
+  WANT_TO_READ
+  READING
+  READ
+}
+
+model ReadingStatus {
+  id     String            @id @default(cuid())
+  userId String
+  bookId String
+  status ReadingStatusType
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  book Book @relation(fields: [bookId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, bookId])
+}
+
+// ─── Lists ───────────────────────────────────────────────────────────────────
+
+model List {
+  id          String   @id @default(cuid())
+  userId      String
+  title       String
+  description String?
+  isPublic    Boolean  @default(true)
+  isOrdered   Boolean  @default(false)
+  tags        String[]
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  user  User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  items ListItem[]
+  likes Like[]
+
+  @@index([userId])
+}
+
+model ListItem {
+  id       String @id @default(cuid())
+  listId   String
+  bookId   String
+  position Int    @default(0)
+
+  list List @relation(fields: [listId], references: [id], onDelete: Cascade)
+  book Book @relation(fields: [bookId], references: [id], onDelete: Cascade)
+
+  @@unique([listId, bookId])
+}
+
+// ─── Social ──────────────────────────────────────────────────────────────────
+
+model Follow {
+  id          String   @id @default(cuid())
+  followerId  String
+  followingId String
+  createdAt   DateTime @default(now())
+
+  follower  User @relation("Follower", fields: [followerId], references: [id], onDelete: Cascade)
+  following User @relation("Following", fields: [followingId], references: [id], onDelete: Cascade)
+
+  @@unique([followerId, followingId])
+  @@index([followerId])
+  @@index([followingId])
+}
+
+model Like {
+  id           String  @id @default(cuid())
+  userId       String
+  diaryEntryId String?
+  listId       String?
+  createdAt    DateTime @default(now())
+
+  user       User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  diaryEntry DiaryEntry? @relation(fields: [diaryEntryId], references: [id], onDelete: Cascade)
+  list       List?       @relation(fields: [listId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+}
+
+model Comment {
+  id              String  @id @default(cuid())
+  userId          String
+  diaryEntryId    String
+  parentCommentId String?
+  body            String
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  user       User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  diaryEntry DiaryEntry @relation(fields: [diaryEntryId], references: [id], onDelete: Cascade)
+
+  @@index([diaryEntryId])
+}
+
+// ─── Activity Feed ───────────────────────────────────────────────────────────
+
+enum ActivityType {
+  RATED_BOOK
+  REVIEWED_BOOK
+  ADDED_TO_LIST
+  CREATED_LIST
+  LOGGED_ENTRY
+}
+
+model Activity {
+  id         String       @id @default(cuid())
+  userId     String
+  type       ActivityType
+  targetId   String
+  targetType String
+  createdAt  DateTime     @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([createdAt])
+}
+
+// ─── Favorite Books ──────────────────────────────────────────────────────────
+
+model FavoriteBook {
+  id       String @id @default(cuid())
+  userId   String
+  bookId   String
+  position Int    @default(0)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  book Book @relation(fields: [bookId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, bookId])
+  @@index([userId])
+}
